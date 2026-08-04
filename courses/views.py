@@ -1,19 +1,28 @@
 import random
 import json
+from datetime import timedelta
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.mail import send_mail
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.utils import timezone
-from datetime import timedelta
-from django.contrib.auth import get_user_model
-from django.db.models import Max
-from django.db.models import Avg
+from django.contrib.auth import authenticate, login, get_user_model
+from django.contrib import messages
 
 # Модельдерді импорттау
-from .models import Lesson, LessonProgress, UserActivity, Question, Choice
+from .models import (
+    Lesson, 
+    LessonProgress, 
+    UserActivity, 
+    Question, 
+    Choice, 
+    HomeworkLesson, 
+    HomeworkNotice
+)
 
 User = get_user_model()
+
 
 def get_user_activity_data(user):
     """Қолданушының соңғы 5 апталық белсенділік күнтізбесін дайындайтын көмекші функция"""
@@ -22,7 +31,7 @@ def get_user_activity_data(user):
     
     today = timezone.now().date()
     
-    # base.html-дегі 7 қатарлы (апталық) Heatmap тор көзіне сәйкес келу үшін 
+    # base.html-дегі 7 қатарлы (апталық) Heatmap тор көзіне сәйкес келу үшін
     # аптаның басы мен аяғын дұрыс пішімдеу
     start_date = today - timedelta(days=34 + today.weekday()) 
     end_date = today + timedelta(days=(6 - today.weekday()))
@@ -75,7 +84,7 @@ def group_progress(request):
         student_scores_data.append({
             'name': student.first_name or student.username,
             'avatar_letter': (student.first_name[0] if student.first_name else student.username[0]).upper(),
-            'current_order': student.current_lesson_order,
+            'current_order': getattr(student, 'current_lesson_order', 1),
             'avg_score': student_avg,
             'scores': scores  
         })
@@ -95,6 +104,7 @@ def group_progress(request):
         'activity_data': activity_data,
     })
 
+
 @login_required
 def lesson_list(request):
     """Сабақтар тізімі мен прогресс пайызын шығару"""
@@ -104,18 +114,14 @@ def lesson_list(request):
     total_count = lessons.count()
     
     # Қолданушының қазіргі нақты деңгейі (Бастапқыда 1 болады)
-    current_order = request.user.current_lesson_order
+    current_order = getattr(request.user, 'current_lesson_order', 1)
     
-    # Егер қолданушы 1-сабақта тұрса, бірақ бұрын ешқандай сабақты бітірмесе completed_count = 0 болады.
-    # Бірақ біз оның өткен сабақтарын нақты базадағы жетістігімен санауымыз керек:
     completed_count = LessonProgress.objects.filter(user=request.user, best_score__gte=70).count()
-    
     progress_percent = int((completed_count / total_count) * 100) if total_count > 0 else 0
     
     # Қолданушыға қазір өту керек сабағын анықтау
     current_lesson = lessons.filter(order=current_order).first()
     if not current_lesson and total_count > 0:
-        # Егер ол барлық сабақтан асып кетсе, ең соңғы ашық сабақты көрсетеміз
         current_lesson = lessons.last()
 
     # Әр сабаққа студенттің ең үздік нәтижесін қосып шығу
@@ -132,9 +138,19 @@ def lesson_list(request):
         'current_lesson_id': current_lesson.id if current_lesson else None
     })
 
+
 @login_required
-def homework(request):
-    return render(request, 'homework.html')
+def homework_lessons_view(request):
+    homework_list = HomeworkLesson.objects.all()
+    active_notices = HomeworkNotice.objects.filter(is_active=True)
+    random_notice = random.choice(active_notices) if active_notices.exists() else None
+    
+    context = {
+        'homework_list': homework_list,
+        'notice': random_notice
+    }
+    return render(request, 'homework.html', context)
+
 
 @login_required
 def check_test(request, lesson_id):
@@ -179,17 +195,12 @@ def check_test(request, lesson_id):
                 try:
                     UserActivity.objects.create(user=request.user, date=today_date)
                 except Exception:
-                    # Егер басқа қатарлас сұраныс осы секундта жасап үлгерсе, қателікті елемей өтіп кетеміз
                     pass
             
             # Егер оқушы өзінің ең соңғы ашық деңгейіндегі сабақты сәтті тапсырса ғана деңгейін өсіреміз
-            if lesson.order == request.user.current_lesson_order:
-                next_lesson_exists = Lesson.objects.filter(order=lesson.order + 1).exists()
-                if next_lesson_exists:
-                    request.user.current_lesson_order = lesson.order + 1
-                else:
-                    request.user.current_lesson_order = lesson.order + 1
-                
+            current_order = getattr(request.user, 'current_lesson_order', 1)
+            if lesson.order == current_order:
+                request.user.current_lesson_order = lesson.order + 1
                 request.user.save(update_fields=['current_lesson_order'])
             
             return JsonResponse({
@@ -211,53 +222,136 @@ def check_test(request, lesson_id):
 @login_required
 def lesson_detail(request, lesson_id):
     lesson = get_object_or_404(Lesson, id=lesson_id)
+    current_order = getattr(request.user, 'current_lesson_order', 1)
     
-    if lesson.order > request.user.current_lesson_order:
+    if lesson.order > current_order:
         return redirect('lesson_list')
 
     # Осы сабақтың прогресін алу
     progress = LessonProgress.objects.filter(user=request.user, lesson_order=lesson.order).first()
     best_score = progress.best_score if progress else 0
 
-    # Сабақтың ішкі бетінде де Sidebar-да күнтізбе жанып тұруы керек
+    # Sidebar үшін күнтізбе
     activity_data = get_user_activity_data(request.user)
 
     return render(request, 'lesson_detail.html', {
         'lesson': lesson,
         'best_score': best_score,
-        'activity_data': activity_data,  # Sidebar үшін
+        'activity_data': activity_data,
     })
-
 
 
 def signup_view(request):
     if request.method == 'POST':
-        email = request.POST.get('username')
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+
+        errors = {}
+
+        if not first_name:
+            errors['first_name'] = 'Name is empty'
+        if not last_name:
+            errors['last_name'] = 'Last name is empty'
+        if not phone:
+            errors['phone'] = 'Phone number is empty'
+        if not email:
+            errors['email'] = 'Email is empty'
+
+        if not password:
+            errors['password'] = 'Password is empty'
+        elif len(password) < 6:
+            errors['password'] = 'кемінде 6 белгі болуы керек' 
+
+        if email and User.objects.filter(username=email, is_active=True).exists():
+            errors['email'] = 'This email is already registered'
+
+        if errors:
+            return render(request, 'signup.html', {
+                'errors': errors,
+                'form_data': request.POST
+            })
+
         otp = str(random.randint(100000, 999999))
-        
+
         user, created = User.objects.get_or_create(
             username=email,
-            email=email,
             defaults={
-                'first_name': request.POST.get('first_name'),
-                'last_name': request.POST.get('last_name'),
-                'phone_number': request.POST.get('phone'),
+                'first_name': first_name,
+                'last_name': last_name,
+                'phone_number': phone,
                 'is_active': False,
                 'otp_code': otp
             }
         )
-        
-        if not created:
-            user.otp_code = otp
-            user.set_password(request.POST.get('password'))
-            user.save()
 
-        send_mail('Растау коды', f'Код: {otp}', None, [email])
-        
+        user.set_password(password)
+        user.otp_code = otp
+        user.save()
+
+        send_mail(
+            subject='Растау коды',
+            message=f'Сіздің тіркелуді растау кодыңыз: {otp}',
+            from_email=None,  # DEFAULT_FROM_EMAIL қолданылады
+            recipient_list=[email],
+            fail_silently=False,
+        )
+
         request.session['unverified_user_id'] = user.id
         return redirect('verify_otp')
+
+    return render(request, 'signup.html')    
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('lesson_list')
+
+    if request.method == 'POST':
+        # HTML-дегі name="username" бойынша аламыз
+        email = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '')
         
-    return render(request, 'signup.html')
+        errors = {}
+
+        # 1. Тексерулер
+        if not email:
+            errors['email'] = 'Gmail поштаңызды жазыңыз'
+        elif not User.objects.filter(username=email).exists():
+            errors['email'] = 'Бұл email жүйеде тіркелмеген'
+
+        if not password:
+            errors['password'] = 'Құпиясөзді енгізіңіз'
+
+        # Егер бос өрістер немесе тіркелмеген email болса
+        if errors:
+            return render(request, 'login.html', {
+                'errors': errors,
+                'form_data': request.POST
+            })
+
+        # 2. Логин бар, енді парольды тексереміз
+        user = authenticate(request, username=email, password=password)
+
+        if user is not None:
+            if user.is_active:
+                login(request, user)
+                return redirect('lesson_list')
+            else:
+                return render(request, 'login.html', {
+                    'banner_error': 'Аккаунтыңыз белсендірілмеген! Поштаңызды растаңыз.',
+                    'form_data': request.POST
+                })
+        else:
+            # 🔴 Пароль немесе Email қате болғанда тікелей шаблонға жібереміз
+            return render(request, 'login.html', {
+                'banner_error': 'Email немесе құпия сөз қате!',
+                'form_data': request.POST
+            })
+
+    return render(request, 'login.html')
 
 
 def verify_otp_view(request):
@@ -268,11 +362,18 @@ def verify_otp_view(request):
     user = get_object_or_404(User, id=user_id)
 
     if request.method == 'POST':
-        if user.otp_code == request.POST.get('otp'):
+        entered_otp = request.POST.get('otp')
+        if user.otp_code == entered_otp:
             user.is_active = True
             user.is_verified = True
-            user.save(update_fields=['is_active', 'is_verified'])
-            return redirect('login')
+            user.otp_code = None  # Кодты пайдаланып болған соң өшіреміз
+            user.save(update_fields=['is_active', 'is_verified', 'otp_code'])
+            
+            del request.session['unverified_user_id']
+            login(request, user)
+            
+            return redirect('lesson_list')
+            
         return render(request, 'verify_otp.html', {'error': 'Қате код!'})
             
     return render(request, 'verify_otp.html')

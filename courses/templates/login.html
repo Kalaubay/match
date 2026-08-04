@@ -1,23 +1,181 @@
-{% load static %}
 <!DOCTYPE html>
 <html lang="kk">
 <head>
     <meta charset="UTF-8">
-    <title>Кіру - Math Course</title>
-    <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Жүйеге кіру</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f4f6f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .login-card {
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .login-card h2 {
+            margin-bottom: 20px;
+            color: #333;
+            text-align: center;
+        }
+
+        /* ⚠️ Жоғарғы баннерлік қате (Пароль қате немесе Аккаунт белсенді емес болғанда) */
+        .error-banner {
+            background-color: #ffebe9;
+            border: 1px solid #ffc1ce;
+            color: #d73a49;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            font-size: 14px;
+            color: #555;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        .form-group input {
+            padding: 10px 14px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .form-group input:focus {
+            border-color: #4a90e2;
+        }
+
+        /* Өріс қате болған кездегі рамка */
+        .form-group input.input-error {
+            border-color: #d73a49;
+            background-color: #fff9f9;
+        }
+
+        /* ⚠️ Өрістің астындағы қателік матні */
+        .field-error {
+            color: #d73a49;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background-color: #4a90e2;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 10px;
+        }
+
+        .btn-submit:hover {
+            background-color: #357abd;
+        }
+
+        .footer-text {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .footer-text a {
+            color: #4a90e2;
+            text-decoration: none;
+        }
+
+        .footer-text a:hover {
+            text-decoration: underline;
+        }
+    </style>
 </head>
 <body>
-    <div class="auth-card">
-        <h2>Қош келдіңіз!</h2>
-        <p class="subtitle">Жүйеге кіру үшін мәліметтеріңізді енгізіңіз</p>
-        {% if messages %}{% for m in messages %}<div class="error-msg">{{ m }}</div>{% endfor %}{% endif %}
-        <form method="POST">
-            {% csrf_token %}
-            <div class="form-group"><label>Gmail</label><input type="email" name="username" required></div>
-            <div class="form-group"><label>Құпия сөз</label><input type="password" name="password" required></div>
-            <button type="submit" class="btn-submit">Кіру</button>
-        </form>
-        <div class="footer-link">Әлі тіркелмедіңіз бе? <a href="{% url 'signup' %}">Тіркелу</a></div>
+
+<div class="login-card">
+    <h2>Жүйеге кіру</h2>
+
+    <!-- 1. Жоғарғы баннер (messages.error арқылы келген қателер) -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="error-banner">
+                <span>⚠️</span> {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST" action="{% url 'login' %}" novalidate>
+        {% csrf_token %}
+
+        <!-- Gmail (username) өрісі -->
+        <div class="form-group">
+            <label for="username">Gmail</label>
+            <input type="email" 
+                   id="username"
+                   name="username" 
+                   value="{{ form_data.username|default:'' }}" 
+                   class="{% if errors.email %}input-error{% endif %}" 
+                   placeholder="example@gmail.com">
+            
+            {% if errors.email %}
+                <span class="field-error">⚠️ {{ errors.email }}</span>
+            {% endif %}
+        </div>
+
+        <!-- Құпия сөз өрісі -->
+        <div class="form-group">
+            <label for="password">Құпия сөз</label>
+            <input type="password" 
+                   id="password"
+                   name="password" 
+                   class="{% if errors.password %}input-error{% endif %}" 
+                   placeholder="******">
+            
+            {% if errors.password %}
+                <span class="field-error">⚠️ {{ errors.password }}</span>
+            {% endif %}
+        </div>
+
+        <button type="submit" class="btn-submit">Кіру</button>
+    </form>
+
+    <div class="footer-text">
+        Аккаунтыңыз жоқ па? <a href="{% url 'signup' %}">Тіркелу</a>
     </div>
+</div>
+
 </body>
 </html>

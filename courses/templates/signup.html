@@ -5,22 +5,80 @@
     <meta charset="UTF-8">
     <title>Тіркелу - Math Course</title>
     <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+    <style>
+        .field-error {
+            color: #e74c3c;
+            font-size: 0.85rem;
+            margin-top: 4px;
+            display: block;
+            font-weight: 500;
+        }
+
+        .input-error {
+            border-color: #e74c3c !important;
+            background-color: #fdf2f2;
+        }
+    </style>
 </head>
 <body>
     <div class="auth-card">
         <h2>Тіркелу</h2>
         <p class="subtitle">Мәліметтеріңізді енгізіп, растау кодын алыңыз</p>
-        <form method="POST">
+        
+        <!-- novalidate браузердің стандартты қателіктерін өшіреді -->
+        <form method="POST" novalidate>
             {% csrf_token %}
+            
             <div class="form-row">
-                <div class="form-group"><label>Атыңыз</label><input type="text" name="first_name" required></div>
-                <div class="form-group"><label>Тегіңіз</label><input type="text" name="last_name" required></div>
+                <!-- Аты -->
+                <div class="form-group">
+                    <label>Атыңыз</label>
+                    <input type="text" name="first_name" value="{{ form_data.first_name|default:'' }}" class="{% if errors.first_name %}input-error{% endif %}">
+                    {% if errors.first_name %}
+                        <span class="field-error">{{ errors.first_name }}</span>
+                    {% endif %}
+                </div>
+
+                <!-- Тегі -->
+                <div class="form-group">
+                    <label>Тегіңіз</label>
+                    <input type="text" name="last_name" value="{{ form_data.last_name|default:'' }}" class="{% if errors.last_name %}input-error{% endif %}">
+                    {% if errors.last_name %}
+                        <span class="field-error">{{ errors.last_name }}</span>
+                    {% endif %}
+                </div>
             </div>
-            <div class="form-group"><label>Gmail</label><input type="email" name="username" required></div>
-            <div class="form-group"><label>Телефон</label><input type="text" name="phone" required></div>
-            <div class="form-group"><label>Құпия сөз</label><input type="password" name="password" required></div>
+
+            <!-- Email (name="username" орнына name="email" қойылды) -->
+            <div class="form-group">
+                <label>Gmail</label>
+                <input type="email" name="email" value="{{ form_data.email|default:'' }}" class="{% if errors.email %}input-error{% endif %}">
+                {% if errors.email %}
+                    <span class="field-error">{{ errors.email }}</span>
+                {% endif %}
+            </div>
+
+            <!-- Телефон -->
+            <div class="form-group">
+                <label>Телефон</label>
+                <input type="text" name="phone" value="{{ form_data.phone|default:'' }}" class="{% if errors.phone %}input-error{% endif %}">
+                {% if errors.phone %}
+                    <span class="field-error">{{ errors.phone }}</span>
+                {% endif %}
+            </div>
+
+            <!-- Құпия сөз -->
+            <div class="form-group">
+                <label>Құпия сөз</label>
+                <input type="password" name="password" class="{% if errors.password %}input-error{% endif %}">
+                {% if errors.password %}
+                    <span class="field-error">{{ errors.password }}</span>
+                {% endif %}
+            </div>
+
             <button type="submit" class="btn-submit">Код жіберу</button>
         </form>
+
         <div class="footer-link">Аккаунтыңыз бар ма? <a href="{% url 'login' %}">Кіру</a></div>
     </div>
 </body>

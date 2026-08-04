@@ -3,6 +3,43 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.conf import settings # Осыны пайдаланамыз
 
+class HomeworkNotice(models.Model):
+    text = models.TextField(verbose_name="Ескерту немесе мотивациялық мәтін")
+    is_active = models.BooleanField(default=True, verbose_name="Белсенді ме?")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Үй жұмысы ескертуі"
+        verbose_name_plural = "Үй жұмысы ескертулері"
+
+    def __str__(self):
+        return self.text[:50] + "..." if len(self.text) > 50 else self.text
+
+class HomeworkLesson(models.Model):
+    title = models.CharField(max_length=255, verbose_name="Үй жұмысының тақырыбы")
+    order = models.PositiveBigIntegerField(default=1, verbose_name="Сабақ реті (Реттік саны)")
+    
+    # 🎥 URLField-ті TextField-ке ауыстырдық, нұсқаулықты сақтадық:
+    video_iframe = models.TextField(
+        verbose_name="YouTube IFrame коды", 
+        help_text=(
+            "МАҢЫЗДЫ НҰСҚАУЛЫҚ: "
+            "1. id='player' қосуды уақытша ұмытпаңыз. "
+            "2. Скрипттер дұрыс істеуі үшін ?enablejsapi=1 параметрін сілтемеге қосыңыз."
+        ),
+        blank=True, 
+        null=True
+    )
+    created_at = models.DateField(auto_now_add=True, verbose_name="Құрылған уақытты")
+
+    class Meta:
+        verbose_name = "Үй жұмысы видеосы"
+        verbose_name_plural = "Үй жұмысы видеолары"
+        ordering = ['order']
+    
+    def __str__(self):
+        return f"{self.order}-сабақ: {self.title}"
+
 class UserActivity(models.Model):
     # 'get_user_model()' орнына тікелей settings.AUTH_USER_MODEL қолдану 
     # импорттау кезіндегі қателердің (circular import) алдын алады
